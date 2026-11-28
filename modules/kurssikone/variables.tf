@@ -49,3 +49,26 @@ variable "admin_secret" {
   type      = string
   sensitive = true
 }
+
+# Tenttiarkisto's exam archive, shared during the transition to KurssiKone
+variable "tenttiarkisto_db_name" {
+  type = string
+}
+
+variable "tenttiarkisto_db_user" {
+  type = string
+}
+
+variable "tenttiarkisto_db_password" {
+  type      = string
+  sensitive = true
+}
+
+variable "exam_storage_connection_string" {
+  type      = string
+  sensitive = true
+}
+
+variable "exam_container" {
+  type = string
+}

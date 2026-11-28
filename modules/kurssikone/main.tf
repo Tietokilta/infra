@@ -57,6 +57,13 @@ resource "azurerm_linux_web_app" "kurssikone_backend" {
     SISU_COURSE_API_KEY = var.sisu_course_api_key
     ADMIN_SECRET        = var.admin_secret
     JWT_SECRET          = random_password.jwt_secret.result
+
+    TENTTIARKISTO_DB_HOST          = var.postgres_server_fqdn
+    TENTTIARKISTO_DB_NAME          = var.tenttiarkisto_db_name
+    TENTTIARKISTO_DB_USER          = var.tenttiarkisto_db_user
+    TENTTIARKISTO_DB_PASSWORD      = var.tenttiarkisto_db_password
+    EXAM_STORAGE_CONNECTION_STRING = var.exam_storage_connection_string
+    EXAM_CONTAINER                 = var.exam_container
   }
 
   lifecycle {
