@@ -11,8 +11,10 @@ on:
       - "**.md"
       - "tikpannu-nixos-config/**"
   workflow_dispatch:
+# Each PR's plan gets its own group: GitHub keeps only one pending run per group, so a shared group
+# would cancel plans queued behind each other. Concurrent plans wait on the state lock.
 concurrency:
-  group: terraform-apply
+  group: ${{ github.event_name == 'pull_request' && format('terraform-plan-{0}', github.ref) || 'terraform-apply' }}
   cancel-in-progress: false
 defaults:
   run:
