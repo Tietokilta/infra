@@ -192,7 +192,8 @@ module "keyvault" {
     "kurssikone-sisu-api-key",
     "kurssikone-admin-secret",
     "ufositsit-contact-telegram",
-    "ufositsit-mobilepay-number"
+    "ufositsit-mobilepay-number",
+    "pakuvaraus-mailgun-api-key"
   ]
 }
 
@@ -479,7 +480,7 @@ module "pakuvaraus" {
   subdomain               = "paku"
   postgres_server_fqdn    = module.common.postgres_server_fqdn
   postgres_server_id      = module.common.postgres_server_id
-  mailgun_api_key         = module.keyvault.secrets["mailgun-api-key"]
+  mailgun_api_key         = module.keyvault.secrets["pakuvaraus-mailgun-api-key"]
   resource_group_location = local.resource_group_location
   resource_group_name     = module.common.resource_group_name
   app_service_plan_id     = module.common.tikweb_app_plan_id
