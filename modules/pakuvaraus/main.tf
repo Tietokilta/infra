@@ -41,6 +41,7 @@ resource "azurerm_linux_web_app" "pakuvaraus" {
     WEBSITES_PORT    = 3000
     BIND_ADDR        = "0.0.0.0"
     ALLOWED_ORIGINS  = "https://tietokilta.fi"
+    BASE_URL         = "https://${var.subdomain}.${var.root_zone_name}"
     RUST_LOG         = "pakuvaraus=debug,tower_http=debug,axum::rejection=trace"
     RUST_LOG_STYLE   = "never"
     DATABASE_URL     = "postgresql://${module.service_database.db_user}:${urlencode(module.service_database.db_password)}@${var.postgres_server_fqdn}:5432/${module.service_database.db_name}"
