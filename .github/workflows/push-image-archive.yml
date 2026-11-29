@@ -1,0 +1,116 @@
+# Reusable workflow: push a Docker image archive from a run artifact to GHCR.
+#
+# For images built outside Docker, such as a Nix `dockerTools` image. An
+# earlier job of the same run uploads the archive (docker-archive format,
+# optionally gzipped) with actions/upload-artifact.
+#
+# Tags pushed:
+#   - sha-<commit SHA>, always
+#   - latest, on refs/heads/main unless `latest: false`
+#   - <tag> and <tag without its last .component> (v1.2.3 -> v1.2) on tag
+#     refs, such as published releases, unless `release-tags: false`
+#   - every tag in extra-tags
+#
+# Caller requirements: the calling job grants `packages: write`. The image
+# must be in the caller's organization on ghcr.io, and the caller's
+# repository needs write access to the package if it already exists.
+#
+# Example:
+#   push:
+#     needs: build
+#     if: github.ref == 'refs/heads/main'
+#     permissions:
+#       packages: write
+#     uses: Tietokilta/infra/.github/workflows/push-image-archive.yml@main
+#     with:
+#       artifact-name: docker-image
+#       image: ghcr.io/tietokilta/example
+#
+# The `image` output is the pushed sha-<commit> reference, ready for
+# deploy-app-service.yml: `image: ${{ needs.push.outputs.image }}`.
+name: Push image archive
+
+on:
+  workflow_call:
+    inputs:
+      artifact-name:
+        description: Name of the run artifact that holds the image archive.
+        type: string
+        required: true
+      archive:
+        description: File name of the archive in the artifact. Leave empty when the artifact holds only the archive.
+        type: string
+        default: ""
+      image:
+        description: Image name without a tag, such as ghcr.io/tietokilta/example.
+        type: string
+        required: true
+      latest:
+        description: Also tag `latest` on refs/heads/main.
+        type: boolean
+        default: true
+      release-tags:
+        description: Also tag the Git tag name and its major.minor prefix on tag refs.
+        type: boolean
+        default: true
+      extra-tags:
+        description: More tags to push, separated by whitespace.
+        type: string
+        default: ""
+    outputs:
+      image:
+        description: The pushed image reference with its sha-<commit> tag.
+        value: ${{ jobs.push.outputs.image }}
+
+permissions: {}
+
+jobs:
+  push:
+    name: Push ${{ inputs.image }}
+    runs-on: ubuntu-latest
+    permissions:
+      packages: write
+    outputs:
+      image: ${{ steps.push.outputs.image }}
+    steps:
+      - name: Download image archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ inputs.artifact-name }}
+          path: ${{ runner.temp }}/image
+      - name: Push image
+        id: push
+        working-directory: ${{ runner.temp }}/image
+        env:
+          ARCHIVE: ${{ inputs.archive }}
+          IMAGE: ${{ inputs.image }}
+          LATEST: ${{ inputs.latest }}
+          RELEASE_TAGS: ${{ inputs.release-tags }}
+          EXTRA_TAGS: ${{ inputs.extra-tags }}
+          TOKEN: ${{ github.token }}
+        run: |
+          if [ -z "$ARCHIVE" ]; then
+            mapfile -t files < <(find . -type f)
+            if [ "${#files[@]}" -ne 1 ]; then
+              echo "::error::Artifact holds ${#files[@]} files; set the archive input to pick one"
+              exit 1
+            fi
+            ARCHIVE=${files[0]}
+          fi
+
+          tags=("sha-$GITHUB_SHA")
+          if [ "$LATEST" = true ] && [ "$GITHUB_REF" = refs/heads/main ]; then
+            tags+=(latest)
+          fi
+          if [ "$RELEASE_TAGS" = true ] && [ "$GITHUB_REF_TYPE" = tag ]; then
+            tags+=("$GITHUB_REF_NAME" "${GITHUB_REF_NAME%.*}")
+          fi
+          # Word splitting is intended: tags are whitespace-separated
+          # shellcheck disable=SC2086
+          for tag in $EXTRA_TAGS; do tags+=("$tag"); done
+
+          skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
+          for tag in "${tags[@]}"; do
+            skopeo copy "docker-archive:$ARCHIVE" "docker://$IMAGE:$tag"
+          done
+          echo "image=$IMAGE:sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"

@@ -1,0 +1,127 @@
+# Reusable workflow: deploy a container image to an Azure App Service and,
+# optionally, wait until the app serves the new version.
+#
+# Logs in to Azure with OIDC. The app registration's federated credential
+# (modules/github-ci-role) matches the caller's repository and ref, so the
+# calling job must run on the ref it trusts (by default refs/heads/main) and
+# must not set an environment unless the credential trusts that environment.
+#
+# Caller requirements:
+#   - The calling job grants `id-token: write` (the default token permissions
+#     of a repository do not include it).
+#   - Secrets AZURE_CLIENT_ID, AZURE_SUBSCRIPTION_ID and AZURE_TENANT_ID,
+#     passed explicitly or with `secrets: inherit`.
+#
+# Example:
+#   deploy:
+#     needs: push
+#     if: github.ref == 'refs/heads/main'
+#     permissions:
+#       id-token: write
+#     uses: Tietokilta/infra/.github/workflows/deploy-app-service.yml@main
+#     with:
+#       app-name: tik-example-prod
+#       image: ghcr.io/tietokilta/example:sha-${{ github.sha }}
+#       # Optional: finish only once the app reports the new commit
+#       health-url: https://example.tietokilta.fi/health
+#       version-header: X-Git-Commit-Sha
+#     secrets: inherit
+name: Deploy to Azure App Service
+
+on:
+  workflow_call:
+    inputs:
+      app-name:
+        description: Name of the Azure App Service, such as tik-status-prod.
+        type: string
+        required: true
+      image:
+        description: Full image reference to deploy, such as ghcr.io/tietokilta/example:sha-<commit>.
+        type: string
+        required: true
+      health-url:
+        description: >-
+          URL to poll after the deploy. Without version-header, the deploy
+          finishes once it answers with a 2xx or 3xx status. Leave empty to
+          skip waiting.
+        type: string
+        default: ""
+      version-header:
+        description: >-
+          Response header of health-url that reports the running version. When
+          set, the deploy finishes only once the header equals expected-version.
+        type: string
+        default: ""
+      expected-version:
+        description: Value version-header must report. Defaults to the commit SHA of the run.
+        type: string
+        default: ""
+      health-timeout-seconds:
+        description: How long to wait for health-url before failing.
+        type: number
+        default: 600
+    secrets:
+      AZURE_CLIENT_ID:
+        required: true
+      AZURE_SUBSCRIPTION_ID:
+        required: true
+      AZURE_TENANT_ID:
+        required: true
+
+permissions: {}
+
+jobs:
+  deploy:
+    name: Deploy ${{ inputs.app-name }}
+    runs-on: ubuntu-latest
+    permissions:
+      # Azure login uses OIDC
+      id-token: write
+    steps:
+      - name: Login via Azure CLI
+        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+      - name: Deploy image
+        uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
+        with:
+          app-name: ${{ inputs.app-name }}
+          images: ${{ inputs.image }}
+      # Azure swaps the container a few minutes after the deploy call returns
+      - name: Wait for the new version to serve traffic
+        if: inputs.health-url != ''
+        env:
+          HEALTH_URL: ${{ inputs.health-url }}
+          VERSION_HEADER: ${{ inputs.version-header }}
+          EXPECTED_VERSION: ${{ inputs.expected-version || github.sha }}
+          TIMEOUT: ${{ inputs.health-timeout-seconds }}
+        run: |
+          header=$(tr '[:upper:]' '[:lower:]' <<< "$VERSION_HEADER")
+          served=""
+          deadline=$((SECONDS + TIMEOUT))
+          while true; do
+            if headers=$(curl --fail --silent --show-error --location --max-time 10 \
+              --output /dev/null --dump-header - "$HEALTH_URL"); then
+              if [ -z "$header" ]; then
+                echo "$HEALTH_URL is healthy"
+                exit 0
+              fi
+              # With redirects, the last response's header wins
+              served=$(tr -d '\r' <<< "$headers" | awk -v h="$header:" 'tolower($1) == h { v = $2 } END { print v }')
+              if [ "$served" = "$EXPECTED_VERSION" ]; then
+                echo "$HEALTH_URL serves $EXPECTED_VERSION"
+                exit 0
+              fi
+            fi
+            if [ "$SECONDS" -ge "$deadline" ]; then
+              if [ -n "$header" ]; then
+                echo "::error::$HEALTH_URL still reports $VERSION_HEADER '$served' instead of '$EXPECTED_VERSION' after ${TIMEOUT}s"
+              else
+                echo "::error::$HEALTH_URL is not healthy after ${TIMEOUT}s"
+              fi
+              exit 1
+            fi
+            sleep 10
+          done
