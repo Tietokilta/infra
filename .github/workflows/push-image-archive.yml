@@ -29,7 +29,6 @@
 # The `image` output is the pushed sha-<commit> reference, ready for
 # deploy-app-service.yml: `image: ${{ needs.push.outputs.image }}`.
 name: Push image archive
-
 on:
   workflow_call:
     inputs:
@@ -61,9 +60,7 @@ on:
       image:
         description: The pushed image reference with its sha-<commit> tag.
         value: ${{ jobs.push.outputs.image }}
-
 permissions: {}
-
 jobs:
   push:
     name: Push ${{ inputs.image }}

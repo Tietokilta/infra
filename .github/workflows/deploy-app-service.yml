@@ -27,7 +27,6 @@
 #       version-header: X-Git-Commit-Sha
 #     secrets: inherit
 name: Deploy to Azure App Service
-
 on:
   workflow_call:
     inputs:
@@ -41,15 +40,12 @@ on:
         required: true
       health-url:
         description: >-
-          URL to poll after the deploy. Without version-header, the deploy
-          finishes once it answers with a 2xx or 3xx status. Leave empty to
-          skip waiting.
+          URL to poll after the deploy. Without version-header, the deploy finishes once it answers with a 2xx or 3xx status. Leave empty to skip waiting.
         type: string
         default: ""
       version-header:
         description: >-
-          Response header of health-url that reports the running version. When
-          set, the deploy finishes only once the header equals expected-version.
+          Response header of health-url that reports the running version. When set, the deploy finishes only once the header equals expected-version.
         type: string
         default: ""
       expected-version:
@@ -67,9 +63,7 @@ on:
         required: true
       AZURE_TENANT_ID:
         required: true
-
 permissions: {}
-
 jobs:
   deploy:
     name: Deploy ${{ inputs.app-name }}
