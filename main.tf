@@ -725,6 +725,12 @@ module "kurssikone" {
   cloudflare_api_token    = module.keyvault.secrets["cloudflare-api-token"]
   sisu_course_api_key     = module.keyvault.secrets["kurssikone-sisu-api-key"]
   admin_secret            = module.keyvault.secrets["kurssikone-admin-secret"]
+
+  tenttiarkisto_db_name          = module.tenttiarkisto.db_name
+  tenttiarkisto_db_user          = module.tenttiarkisto.db_user
+  tenttiarkisto_db_password      = module.tenttiarkisto.db_password
+  exam_storage_connection_string = module.tenttiarkisto.storage_connection_string
+  exam_container                 = module.tenttiarkisto.storage_container_name
 }
 
 module "ufositsit" {
