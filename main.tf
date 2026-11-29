@@ -559,7 +559,6 @@ module "github-ci-roles" {
     "Tietokilta/web" : [module.web.web_app_id]
     "Tietokilta/laskugeneraattori" : [module.invoicing.invoicing_app_id]
     "Tietokilta/pakuvaraus" : [module.pakuvaraus.pakuvaraus_app_id]
-    "Tietokilta/ilmomasiina" : [module.ilmo.app_id]
     "Tietokilta/ISOpistekortti" : [module.isopistekortti.app_id]
     "Tietokilta/juvusivu" : [module.juvusivu.juvusivu_app_id]
     "Tietokilta/infra" : [module.status.app_id]
@@ -578,6 +577,50 @@ module "histotik_github_ci" {
     {
       scope                = module.histotik.storage_account_id
       role_definition_name = "Storage Blob Data Contributor"
+    }
+  ]
+}
+
+# The deploy jobs of these repos run in the "production" environment, so their
+# OIDC subject is environment-based rather than the branch default.
+module "ilmomasiina_github_ci" {
+  source     = "./modules/github-ci-role"
+  repository = "Tietokilta/ilmomasiina"
+  subject    = "repo:Tietokilta/ilmomasiina:environment:production"
+  role_assignments = [
+    {
+      scope                = module.ilmo.app_id
+      role_definition_name = "Website Contributor"
+    }
+  ]
+}
+
+# Keep the existing app registration (and so AZURE_CLIENT_ID) from github-ci-roles
+moved {
+  from = module.github-ci-roles.module.role["Tietokilta/ilmomasiina"]
+  to   = module.ilmomasiina_github_ci
+}
+
+module "tenttiarkisto_github_ci" {
+  source     = "./modules/github-ci-role"
+  repository = "Tietokilta/tenttiarkisto"
+  subject    = "repo:Tietokilta/tenttiarkisto:environment:production"
+  role_assignments = [
+    {
+      scope                = module.tenttiarkisto.app_id
+      role_definition_name = "Website Contributor"
+    }
+  ]
+}
+
+module "rekry_tg_hook_github_ci" {
+  source     = "./modules/github-ci-role"
+  repository = "Tietokilta/rekry-tg-hook"
+  subject    = "repo:Tietokilta/rekry-tg-hook:environment:production"
+  role_assignments = [
+    {
+      scope                = module.tikjob_tg_bot.app_id
+      role_definition_name = "Website Contributor"
     }
   ]
 }
@@ -611,6 +654,9 @@ output "github_actions_azure_client_ids" {
     {
       "Tietokilta/histotik"      = module.histotik_github_ci.client_id
       "Tietokilta/oldweb-static" = module.oldweb_github_ci.client_id
+      "Tietokilta/ilmomasiina"   = module.ilmomasiina_github_ci.client_id
+      "Tietokilta/tenttiarkisto" = module.tenttiarkisto_github_ci.client_id
+      "Tietokilta/rekry-tg-hook" = module.rekry_tg_hook_github_ci.client_id
     }
   )
 }
