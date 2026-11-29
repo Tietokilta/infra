@@ -9,7 +9,7 @@
 #   - latest, on refs/heads/main unless `latest: false`
 #   - on tag refs, such as published releases, unless `release-tags: false`:
 #     the Git tag with characters outside [A-Za-z0-9_.-] replaced by `-`
-#     (release/v1.2.3 -> release-v1.2.3), plus a major.minor alias
+#     and leading . or - removed (release/v1.2.3 -> release-v1.2.3), plus a major.minor alias
 #     (v1.2.3 -> v1.2) only when the tag is exactly [v]MAJOR.MINOR.PATCH, so
 #     prereleases such as v1.2.3-rc.1 never move a stable alias
 #   - every tag in extra-tags
@@ -106,15 +106,21 @@ jobs:
           fi
           if [ "$RELEASE_TAGS" = true ] && [ "$GITHUB_REF_TYPE" = tag ]; then
             release=${GITHUB_REF_NAME//[^A-Za-z0-9_.-]/-}
-            release=${release#[.-]}
+            # Image tags cannot start with . or -
+            while [[ "$release" == [.-]* ]]; do release=${release:1}; done
+            if [ -z "$release" ]; then
+              echo "::error::Git tag '$GITHUB_REF_NAME' has no characters usable in an image tag"
+              exit 1
+            fi
             tags+=("${release:0:128}")
             if [[ "$GITHUB_REF_NAME" =~ ^(v?[0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
               tags+=("${BASH_REMATCH[1]}")
             fi
           fi
-          # Word splitting is intended: tags are whitespace-separated
-          # shellcheck disable=SC2086
-          for tag in $EXTRA_TAGS; do tags+=("$tag"); done
+          # Split on any whitespace, including newlines, without pathname
+          # expansion; read returns 1 at the end of input
+          read -r -d '' -a extra <<< "$EXTRA_TAGS" || true
+          tags+=("${extra[@]}")
 
           # Check every tag before the first push, so a bad tag never leaves
           # a partly tagged image behind
