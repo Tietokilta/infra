@@ -590,7 +590,7 @@ module "ilmomasiina_github_ci" {
   role_assignments = [
     {
       scope                = module.ilmo.app_id
-      role_definition_name = "Contributor"
+      role_definition_name = "Website Contributor"
     }
   ]
 }
@@ -608,7 +608,7 @@ module "tenttiarkisto_github_ci" {
   role_assignments = [
     {
       scope                = module.tenttiarkisto.app_id
-      role_definition_name = "Contributor"
+      role_definition_name = "Website Contributor"
     }
   ]
 }
@@ -620,7 +620,7 @@ module "rekry_tg_hook_github_ci" {
   role_assignments = [
     {
       scope                = module.tikjob_tg_bot.app_id
-      role_definition_name = "Contributor"
+      role_definition_name = "Website Contributor"
     }
   ]
 }
