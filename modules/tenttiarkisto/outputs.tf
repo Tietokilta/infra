@@ -20,3 +20,7 @@ output "storage_connection_string" {
 output "storage_container_name" {
   value = azurerm_storage_container.tenttiarkisto_storage_container.name
 }
+
+output "app_id" {
+  value = azurerm_linux_web_app.tenttiarkisto.id
+}
