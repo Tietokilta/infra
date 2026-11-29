@@ -7,9 +7,14 @@
 # Tags pushed:
 #   - sha-<commit SHA>, always
 #   - latest, on refs/heads/main unless `latest: false`
-#   - <tag> and <tag without its last .component> (v1.2.3 -> v1.2) on tag
-#     refs, such as published releases, unless `release-tags: false`
+#   - on tag refs, such as published releases, unless `release-tags: false`:
+#     the Git tag with characters outside [A-Za-z0-9_.-] replaced by `-`
+#     (release/v1.2.3 -> release-v1.2.3), plus a major.minor alias
+#     (v1.2.3 -> v1.2) only when the tag is exactly [v]MAJOR.MINOR.PATCH, so
+#     prereleases such as v1.2.3-rc.1 never move a stable alias
 #   - every tag in extra-tags
+#
+# Every tag is checked to be a valid image tag before anything is pushed.
 #
 # Caller requirements: the calling job grants `packages: write`. The image
 # must be in the caller's organization on ghcr.io, and the caller's
@@ -49,7 +54,7 @@ on:
         type: boolean
         default: true
       release-tags:
-        description: Also tag the Git tag name and its major.minor prefix on tag refs.
+        description: Also tag the Git tag name (made a valid image tag) on tag refs, and its major.minor alias when the tag is [v]MAJOR.MINOR.PATCH.
         type: boolean
         default: true
       extra-tags:
@@ -100,11 +105,25 @@ jobs:
             tags+=(latest)
           fi
           if [ "$RELEASE_TAGS" = true ] && [ "$GITHUB_REF_TYPE" = tag ]; then
-            tags+=("$GITHUB_REF_NAME" "${GITHUB_REF_NAME%.*}")
+            release=${GITHUB_REF_NAME//[^A-Za-z0-9_.-]/-}
+            release=${release#[.-]}
+            tags+=("${release:0:128}")
+            if [[ "$GITHUB_REF_NAME" =~ ^(v?[0-9]+\.[0-9]+)\.[0-9]+$ ]]; then
+              tags+=("${BASH_REMATCH[1]}")
+            fi
           fi
           # Word splitting is intended: tags are whitespace-separated
           # shellcheck disable=SC2086
           for tag in $EXTRA_TAGS; do tags+=("$tag"); done
+
+          # Check every tag before the first push, so a bad tag never leaves
+          # a partly tagged image behind
+          for tag in "${tags[@]}"; do
+            if ! [[ "$tag" =~ ^[A-Za-z0-9_][A-Za-z0-9_.-]{0,127}$ ]]; then
+              echo "::error::'$tag' is not a valid image tag"
+              exit 1
+            fi
+          done
 
           skopeo login ghcr.io --username "$GITHUB_ACTOR" --password-stdin <<< "$TOKEN"
           for tag in "${tags[@]}"; do

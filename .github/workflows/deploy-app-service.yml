@@ -40,12 +40,12 @@ on:
         required: true
       health-url:
         description: >-
-          URL to poll after the deploy. Without version-header, the deploy finishes once it answers with a 2xx or 3xx status. Leave empty to skip waiting.
+          URL to poll after the deploy, without following redirects. Without version-header, the deploy finishes once it answers with a 2xx or 3xx status. Leave empty to skip waiting.
         type: string
         default: ""
       version-header:
         description: >-
-          Response header of health-url that reports the running version. When set, the deploy finishes only once the header equals expected-version.
+          Response header of health-url that reports the running version. When set, the deploy finishes only once health-url answers with a 2xx or 3xx status whose header value, trimmed, equals expected-version.
         type: string
         default: ""
       expected-version:
@@ -53,7 +53,7 @@ on:
         type: string
         default: ""
       health-timeout-seconds:
-        description: How long to wait for health-url before failing.
+        description: Whole seconds to wait for health-url before failing, at least 1.
         type: number
         default: 600
     secrets:
@@ -92,24 +92,16 @@ jobs:
           EXPECTED_VERSION: ${{ inputs.expected-version || github.sha }}
           TIMEOUT: ${{ inputs.health-timeout-seconds }}
         run: |
+          if ! [[ "$TIMEOUT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "::error::health-timeout-seconds must be a positive whole number, got '$TIMEOUT'"
+            exit 1
+          fi
           header=$(tr '[:upper:]' '[:lower:]' <<< "$VERSION_HEADER")
           served=""
           deadline=$((SECONDS + TIMEOUT))
           while true; do
-            if headers=$(curl --fail --silent --show-error --location --max-time 10 \
-              --output /dev/null --dump-header - "$HEALTH_URL"); then
-              if [ -z "$header" ]; then
-                echo "$HEALTH_URL is healthy"
-                exit 0
-              fi
-              # With redirects, the last response's header wins
-              served=$(tr -d '\r' <<< "$headers" | awk -v h="$header:" 'tolower($1) == h { v = $2 } END { print v }')
-              if [ "$served" = "$EXPECTED_VERSION" ]; then
-                echo "$HEALTH_URL serves $EXPECTED_VERSION"
-                exit 0
-              fi
-            fi
-            if [ "$SECONDS" -ge "$deadline" ]; then
+            remaining=$((deadline - SECONDS))
+            if [ "$remaining" -le 0 ]; then
               if [ -n "$header" ]; then
                 echo "::error::$HEALTH_URL still reports $VERSION_HEADER '$served' instead of '$EXPECTED_VERSION' after ${TIMEOUT}s"
               else
@@ -117,5 +109,30 @@ jobs:
               fi
               exit 1
             fi
-            sleep 10
+            # Redirects are not followed, so the headers belong to this one
+            # response and any 2xx or 3xx status counts as healthy
+            if headers=$(curl --fail --silent --show-error --max-time "$((remaining < 10 ? remaining : 10))" \
+              --output /dev/null --dump-header - "$HEALTH_URL"); then
+              if [ -z "$header" ]; then
+                echo "$HEALTH_URL is healthy"
+                exit 0
+              fi
+              served=$(tr -d '\r' <<< "$headers" | awk -v h="$header" '{
+                i = index($0, ":")
+                if (i > 1 && tolower(substr($0, 1, i - 1)) == h) {
+                  v = substr($0, i + 1)
+                  gsub(/^[ \t]+|[ \t]+$/, "", v)
+                  print v
+                  exit
+                }
+              }')
+              if [ "$served" = "$EXPECTED_VERSION" ]; then
+                echo "$HEALTH_URL serves $EXPECTED_VERSION"
+                exit 0
+              fi
+            fi
+            remaining=$((deadline - SECONDS))
+            if [ "$remaining" -gt 0 ]; then
+              sleep "$((remaining < 10 ? remaining : 10))"
+            fi
           done
