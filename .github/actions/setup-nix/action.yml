@@ -1,0 +1,64 @@
+name: Set up Nix
+description: >-
+  Install Nix with nix-quick-install-action and restore the Nix store from the Actions cache. The store is saved at the end of the job only on pushes to the default branch.
+inputs:
+  cache:
+    description: >-
+      `store` caches the whole store (optionally trimmed by gc-max-store-size). `gc-roots` caches only paths reachable from GC roots, such as a `nix build .#deps --out-link deps` made during the job, so the cache holds dependencies only. `off` disables the cache.
+    default: store
+  cache-prefix:
+    description: Key prefix. Give jobs that build different things different prefixes, so they don't take each other's key.
+    default: nix
+  cache-key-hash:
+    description: >-
+      Hash in the primary key, such as `${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}`. Defaults to the hash of all `*.nix` files and `flake.lock` files.
+    default: ""
+  gc-max-store-size:
+    description: >-
+      With `cache: store`, collect garbage down to this size before saving, such as `1G`. Empty saves the whole store.
+    default: ""
+  save:
+    description: Set to `false` in jobs that should only restore, such as all but one matrix job.
+    default: "true"
+  extra-conf:
+    description: Extra nix.conf lines, such as `accept-flake-config = true`.
+    default: ""
+outputs:
+  cache-hit-primary:
+    description: "`true` when the primary key matched exactly."
+    value: ${{ steps.cache.outputs.hit-primary-key }}
+  primary-key:
+    description: The primary cache key.
+    value: ${{ steps.cache.outputs.primary-key }}
+runs:
+  using: composite
+  steps:
+    - name: Check inputs
+      shell: bash
+      env:
+        CACHE: ${{ inputs.cache }}
+      run: |
+        case "$CACHE" in
+          store | gc-roots | off) ;;
+          *)
+            echo "::error::cache must be store, gc-roots or off, got '$CACHE'"
+            exit 1
+            ;;
+        esac
+    - name: Install Nix
+      uses: nixbuild/nix-quick-install-action@e0ea8f6061c766e5c1d927cea8be769a1c5108a9 # v36
+      with:
+        nix_conf: |
+          max-jobs = auto
+          ${{ inputs.extra-conf }}
+    # The save runs in cache-nix-action's post step, at the end of the calling
+    # job, so it includes everything the job built and any GC roots it made
+    - name: Restore Nix store
+      id: cache
+      if: inputs.cache != 'off'
+      uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569 # v7.0.2
+      with:
+        primary-key: ${{ inputs.cache-prefix }}-${{ runner.os }}-${{ runner.arch }}-${{ inputs.cache-key-hash || hashFiles('**/*.nix', '**/flake.lock') }}
+        restore-prefixes-first-match: ${{ inputs.cache-prefix }}-${{ runner.os }}-${{ runner.arch }}-
+        save: ${{ inputs.save == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+        gc-max-store-size: ${{ inputs.cache == 'gc-roots' && '0' || inputs.gc-max-store-size }}

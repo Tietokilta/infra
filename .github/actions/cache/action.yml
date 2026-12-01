@@ -1,0 +1,43 @@
+name: Cache
+description: >-
+  Restore a cache everywhere, and save it at the end of the job only on pushes to the default branch. Pull request cache entries are visible to that pull request alone and would only evict the default branch's.
+inputs:
+  path:
+    description: Files and directories to cache, one per line (actions/cache `path`).
+    required: true
+  key:
+    description: Primary cache key.
+    required: true
+  restore-keys:
+    description: Key prefixes to fall back to, one per line.
+    default: ""
+  save:
+    description: Set to `false` in jobs that should only restore, such as all but one matrix job.
+    default: "true"
+outputs:
+  cache-hit:
+    description: "`true` when the primary key matched exactly."
+    value: ${{ steps.save.outputs.cache-hit || steps.restore.outputs.cache-hit }}
+  primary-key:
+    description: The primary key, as given.
+    value: ${{ inputs.key }}
+runs:
+  using: composite
+  steps:
+    # actions/cache saves in its post step, at the end of the calling job
+    - name: Restore cache (saved at the end of the job)
+      id: save
+      if: inputs.save == 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
+    - name: Restore cache
+      id: restore
+      if: steps.save.outcome == 'skipped'
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ inputs.path }}
+        key: ${{ inputs.key }}
+        restore-keys: ${{ inputs.restore-keys }}
