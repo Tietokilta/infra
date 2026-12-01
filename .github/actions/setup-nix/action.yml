@@ -11,7 +11,7 @@ inputs:
     default: nix
   cache-key-hash:
     description: >-
-      Hash in the primary key, such as `${{ hashFiles('flake.nix', 'flake.lock', 'Cargo.lock') }}`. Defaults to the hash of all `*.nix` files and `flake.lock` files.
+      Hash in the primary key, such as the hashFiles() of flake.nix, flake.lock and Cargo.lock. Defaults to the hash of all `*.nix` files and `flake.lock` files.
     default: ""
   gc-max-store-size:
     description: >-
