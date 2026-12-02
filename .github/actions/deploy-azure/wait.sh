@@ -1,22 +1,39 @@
 #!/usr/bin/env bash
 # Polls URL until its HEADER response header equals EXPECTED in CONSECUTIVE
-# responses in a row. Without HEADER (health-only), any non-error response
+# 2xx responses in a row. Without HEADER (health-only), any 2xx response
 # counts. Any miss resets the count. Gives up after TIMEOUT seconds.
 # Environment: URL, HEADER, EXPECTED, CONSECUTIVE, INTERVAL, TIMEOUT.
 set -uo pipefail
-if [[ -n ${HEADER:-} ]]; then want=$EXPECTED; else want=healthy; fi
+# Bash evaluates variables in arithmetic as expressions, so only digits pass
+for v in CONSECUTIVE INTERVAL TIMEOUT; do
+  if ! [[ ${!v} =~ ^[1-9][0-9]*$ ]]; then
+    echo "::error::$v must be a positive whole number, got '${!v}'"
+    exit 1
+  fi
+done
+format='%{http_code}'
+if [[ -n ${HEADER:-} ]]; then
+  want=$EXPECTED
+  format+=" %header{$HEADER}"
+else
+  want=healthy
+fi
 end=$((SECONDS + TIMEOUT))
 n=0
 got=
 while ((SECONDS < end)); do
   # A new curl per request: no connection reuse or cookies, so App Service's
-  # affinity cookie cannot pin it to one instance. Redirects are not followed.
-  if [[ -n ${HEADER:-} ]]; then
-    got=$(curl -fsS --max-time 10 -H 'Cache-Control: no-cache' -o /dev/null -w "%header{$HEADER}" "$URL") || got=
-  elif curl -fsS --max-time 10 -H 'Cache-Control: no-cache' -o /dev/null "$URL"; then
-    got=healthy
+  # affinity cookie cannot pin it to one instance. Redirects are not followed,
+  # and only a 2xx answer counts.
+  out=$(curl -sS --max-time 10 -H 'Cache-Control: no-cache' -o /dev/null -w "$format" "$URL") || out=000
+  code=${out%% *}
+  if [[ $code != 2?? ]]; then
+    got="HTTP $code"
+  elif [[ -n ${HEADER:-} ]]; then
+    got=${out#"$code"}
+    got=${got# }
   else
-    got=
+    got=healthy
   fi
   if [[ -n $got && $got == "$want" ]]; then
     if ((++n >= CONSECUTIVE)); then
@@ -26,8 +43,8 @@ while ((SECONDS < end)); do
   else
     n=0
   fi
-  echo "got '${got:-error}' ($n/$CONSECUTIVE)"
+  echo "got '$got' ($n/$CONSECUTIVE)"
   sleep "$INTERVAL"
 done
-echo "::error::$URL did not serve ${HEADER:+$HEADER }'$want' $CONSECUTIVE times in a row within ${TIMEOUT}s. Last: '${got:-error}'"
+echo "::error::$URL did not serve ${HEADER:+$HEADER }'$want' $CONSECUTIVE times in a row within ${TIMEOUT}s. Last: '$got'"
 exit 1

@@ -137,11 +137,11 @@ as `expected`.
 
 **The wait** (`deploy-azure/wait.sh`) runs a new `curl` per request (no
 connection reuse or cookies, so App Service affinity cannot pin it), sends
-`Cache-Control: no-cache`, does not follow redirects, and fails a request on
-an HTTP error status or after 10 seconds. On failure it reports the last value
-with `::error::`.
+`Cache-Control: no-cache`, does not follow redirects, and counts only 2xx
+answers; a request times out after 10 seconds. On failure it reports the last
+value with `::error::`.
 
-Without `header`, it is **health-only**: any non-error response counts, so an
+Without `header`, it is **health-only**: any 2xx response counts, so an
 old container still serving also passes. Use it as a stop-gap until the app
 reports its commit.
 

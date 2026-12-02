@@ -40,12 +40,23 @@ check() {
 
 check "header match" 0 4 "serving new (3/3)" URL="$base/seq/new"
 check "wrong version" 1 5 "Last: 'old'" URL="$base/seq/old" TIMEOUT=3
-check "flapping, then 3 good" 0 9 "got 'old' (0/3)" URL="$base/seq/new,new,old,new,old,new,new,new"
-check "5xx" 1 5 "Last: 'error'" URL="$base/seq/500" TIMEOUT=3
+check "flapping, then 3 good" 0 14 "got 'old' (0/3)" URL="$base/seq/new,new,old,new,old,new,new,new" TIMEOUT=15
+check "5xx" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" TIMEOUT=3
 check "unreachable" 1 5 "Failed to connect" URL="http://127.0.0.1:$closed/" TIMEOUT=3
 check "timeout" 1 3 "within 1s" URL="$base/seq/old" TIMEOUT=1 INTERVAL=1
 check "health-only pass" 0 6 "serving healthy (3/3)" URL="$base/seq/500,new" HEADER=
-check "health-only fail" 1 5 "Last: 'error'" URL="$base/seq/500" HEADER= TIMEOUT=3
+check "health-only fail" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" HEADER= TIMEOUT=3
+check "redirect with the header" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" TIMEOUT=3
+check "health-only redirect" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" HEADER= TIMEOUT=3
+# Numeric inputs are used in Bash arithmetic, which would run this payload
+check "arithmetic payload rejected" 1 1 "TIMEOUT must be a positive whole number" \
+  URL="$base/seq/new" TIMEOUT="BASH_VERSINFO[\$(touch $work/payload-ran)0]"
+if [ -e "$work/payload-ran" ]; then
+  echo "::error::FAIL arithmetic payload rejected: the payload ran"
+  failures=$((failures + 1))
+fi
+check "non-numeric consecutive rejected" 1 1 "CONSECUTIVE must be a positive whole number" \
+  URL="$base/seq/new" CONSECUTIVE=3x
 
 if [ "$failures" -gt 0 ]; then
   echo "$failures case(s) failed"

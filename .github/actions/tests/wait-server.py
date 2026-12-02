@@ -5,7 +5,8 @@ to PORT_FILE.
 
 GET /seq/<v1>,<v2>,... answers each request to the same path with the next
 version in the list, then repeats the last one, in the X-Git-Commit-Sha
-header. "500" answers HTTP 500.
+header. "500" answers HTTP 500. GET /redirect/<v> answers 302 with
+X-Git-Commit-Sha <v> and a Location nothing listens on.
 """
 
 import sys
@@ -21,6 +22,13 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def do_GET(self):
+        if self.path.startswith("/redirect/"):
+            self.send_response(302)
+            self.send_header("X-Git-Commit-Sha", self.path.rsplit("/", 1)[-1])
+            self.send_header("Location", "http://127.0.0.1:1/not-healthy")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return
         versions = self.path.rsplit("/", 1)[-1].split(",")
         with lock:
             n = counts.get(self.path, 0)

@@ -26,7 +26,7 @@ inputs:
     default: ""
   header:
     description: >-
-      Response header that reports the running version, by convention x-git-commit-sha. Empty makes the wait health-only: any non-error response counts.
+      Response header that reports the running version, by convention x-git-commit-sha. Empty makes the wait health-only: any 2xx response counts.
     default: ""
   expected:
     description: Version the app must report. Defaults to the commit SHA of the run.
