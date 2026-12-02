@@ -1,5 +1,4 @@
-# Smoke-test flake for setup-nix: no inputs, so it builds without fetching
-# nixpkgs. `deps` stands in for a dependency-only build kept as a GC root.
+# No inputs, so it builds without fetching nixpkgs
 {
   outputs =
     { self }:

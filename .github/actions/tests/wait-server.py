@@ -1,13 +1,5 @@
-"""Scripted HTTP server for the deploy-azure wait tests.
-
-Usage: wait-server.py PORT_FILE. Listens on a free local port and writes it
-to PORT_FILE.
-
-GET /seq/<v1>,<v2>,... answers each request to the same path with the next
-version in the list, then repeats the last one, in the X-Git-Commit-Sha
-header. "500" answers HTTP 500. GET /redirect/<v> answers 302 with
-X-Git-Commit-Sha <v> and a Location nothing listens on.
-"""
+"""Test server for wait.sh. /seq/<v1>,<v2>,... answers the next version per
+request in X-Git-Commit-Sha ("500" is HTTP 500); /redirect/<v> answers 302."""
 
 import sys
 import threading

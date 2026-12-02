@@ -1,7 +1,4 @@
-# Tests the shared composite actions in .github/actions. Only runs when they
-# change; terraform.yml ignores these paths. The Azure login and deploy steps
-# of deploy-azure are not tested here: build-status.yaml uses the actions from
-# the same commit and deploys the status app on every change that reaches main.
+# deploy-azure's login and deploy are exercised by build-status.yaml on main
 name: Shared actions
 on:
   pull_request:
@@ -32,13 +29,11 @@ jobs:
       - name: actionlint
         run: |
           bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) 1.7.12
-          # The workflows that use the actions; actionlint also checks the
-          # inputs they pass and runs shellcheck on their run steps
           ./actionlint -color .github/workflows/actions.yml .github/workflows/build-status.yaml
       - name: shellcheck
         run: |
           shellcheck .github/actions/*/*.sh .github/actions/tests/*.sh
-          # The run steps of the composite actions, with expressions replaced
+          # actionlint does not check composite actions' run steps
           dir=$(mktemp -d)
           for action in .github/actions/*/action.yml; do
             name=$(basename "$(dirname "$action")")
@@ -83,7 +78,6 @@ jobs:
             echo "::error::A per-run key cannot hit"
             exit 1
           fi
-          # The out-link is a GC root, so gc-roots mode keeps it
           nix build ./.github/actions/tests/fixtures/nix#deps --out-link deps -L
           nix build ./.github/actions/tests/fixtures/nix --no-link -L
           grep -qx deps deps
@@ -92,9 +86,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      # pnpm 12 lockfiles start with a "---" document marker that the
-      # repository's formatter (yamlfmt) would remove, so the lockfile is
-      # committed under another name
+      # Renamed so yamlfmt keeps the lockfile's leading "---"
       - name: Put the fixture lockfile in place
         run: cp .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml.fixture .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml
       - id: pnpm
@@ -147,9 +139,7 @@ jobs:
           [ "$KEY" = "actions-test-cache-${{ github.run_id }}-${{ github.run_attempt }}" ]
           mkdir -p ~/actions-test-cache
           date >~/actions-test-cache/written
-  # The Nix store and the cache action save in post steps of actions nested in
-  # the composite actions. Check that those saves happen on pushes to main,
-  # and only there.
+  # The saves run in post steps of nested actions; check they happen only on main pushes
   verify-saves:
     name: Verify cache saves
     needs: [setup-nix, cache]

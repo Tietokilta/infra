@@ -51,8 +51,7 @@ runs:
         nix_conf: |
           max-jobs = auto
           ${{ inputs.extra-conf }}
-    # The save runs in cache-nix-action's post step, at the end of the calling
-    # job, so it includes everything the job built and any GC roots it made
+    # Saves in its post step, so the cache includes GC roots the job makes later
     - name: Restore Nix store
       id: cache
       if: inputs.cache != 'off'

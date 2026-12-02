@@ -43,7 +43,6 @@ inputs:
 runs:
   using: composite
   steps:
-    # Fail on a bad target before logging in
     - name: Check inputs
       shell: bash
       env:
@@ -71,7 +70,7 @@ runs:
       with:
         app-name: ${{ inputs.app-name }}
         image: ${{ inputs.image }}
-    # Azure swaps the container a few minutes after the deploy call returns
+    # Azure swaps the container minutes after the deploy call returns
     - name: Wait for the new version to serve traffic
       if: inputs.url != ''
       shell: bash

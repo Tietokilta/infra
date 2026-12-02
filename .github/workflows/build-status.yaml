@@ -9,8 +9,7 @@ on:
     paths:
       - status/**
       - .github/workflows/build-status.yaml
-      # Canary for the shared actions: every change to them that reaches main
-      # also deploys the status app with them
+      # Canary: changes to the shared actions deploy the status app with them
       - .github/actions/**
   workflow_dispatch:
 permissions:
@@ -65,7 +64,6 @@ jobs:
       # Azure login uses OIDC
       id-token: write
     steps:
-      # The shared action is used from this commit
       - name: Checkout repo
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
       - name: Deploy to Azure
@@ -76,6 +74,5 @@ jobs:
           tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           app-name: tik-status-prod # TODO: if we ever setup more envs than prod, make this variable customizable
           image: ghcr.io/tietokilta/tik-status:sha-${{ github.sha }}
-          # Gatus reports no version, so this only waits until the app answers
-          # with a 2xx (an old container still serving also passes)
+          # Health-only: Gatus reports no version
           url: https://status.tietokilta.fi/health

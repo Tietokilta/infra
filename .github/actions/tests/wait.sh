@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# Runs deploy-azure/wait.sh against a scripted local HTTP server
-# (wait-server.py) and checks its exit status, output and duration.
 set -euo pipefail
 
 here=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -13,12 +11,10 @@ for _ in $(seq 50); do
   sleep 0.1
 done
 base="http://127.0.0.1:$(cat "$work/port")"
-# A port nothing listens on
 closed=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 
 failures=0
 # check NAME EXIT MAX_SECONDS EXPECTED_OUTPUT [VAR=value...]
-# Runs wait.sh with the defaults below, overridden by the VAR=value arguments.
 check() {
   local name=$1 want_exit=$2 max=$3 want_out=$4
   shift 4
@@ -48,10 +44,8 @@ check "health-only pass" 0 6 "serving healthy (3/3)" URL="$base/seq/500,new" HEA
 check "health-only fail" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" HEADER= TIMEOUT=3
 check "redirect with the header" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" TIMEOUT=3
 check "health-only redirect" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" HEADER= TIMEOUT=3
-# A non-2xx answer never matches, even when expected equals its log text
 check "redirect matching the log text" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" EXPECTED="HTTP 302" CONSECUTIVE=2 TIMEOUT=3
 check "error matching the log text" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" EXPECTED="HTTP 500" CONSECUTIVE=2 TIMEOUT=3
-# Numeric inputs are used in Bash arithmetic, which would run this payload
 check "arithmetic payload rejected" 1 1 "TIMEOUT must be a positive whole number" \
   URL="$base/seq/new" TIMEOUT="BASH_VERSINFO[\$(touch $work/payload-ran)0]"
 if [ -e "$work/payload-ran" ]; then
