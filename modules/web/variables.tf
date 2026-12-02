@@ -49,6 +49,11 @@ variable "public_legacy_url" {
   type = string
 }
 
+variable "pakuvaraus_url" {
+  type        = string
+  description = "Origin of the pakuvaraus API. The website calls it from the server for the van reservation form."
+}
+
 variable "digitransit_subscription_key" {
   type      = string
   sensitive = true
