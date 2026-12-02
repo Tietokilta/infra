@@ -20,21 +20,26 @@ else
 fi
 end=$((SECONDS + TIMEOUT))
 n=0
-got=
+last="no response"
 while ((SECONDS < end)); do
   # A new curl per request: no connection reuse or cookies, so App Service's
   # affinity cookie cannot pin it to one instance. Redirects are not followed,
   # and only a 2xx answer counts.
   out=$(curl -sS --max-time 10 -H 'Cache-Control: no-cache' -o /dev/null -w "$format" "$URL") || out=000
   code=${out%% *}
-  if [[ $code != 2?? ]]; then
-    got="HTTP $code"
-  elif [[ -n ${HEADER:-} ]]; then
-    got=${out#"$code"}
-    got=${got# }
+  got=
+  if [[ $code == 2?? ]]; then
+    if [[ -n ${HEADER:-} ]]; then
+      got=${out#"$code"}
+      got=${got# }
+    else
+      got=healthy
+    fi
+    last=${got:-"no $HEADER header (HTTP $code)"}
   else
-    got=healthy
+    last="HTTP $code"
   fi
+  # got is set only for a 2xx answer, so a non-2xx answer always resets
   if [[ -n $got && $got == "$want" ]]; then
     if ((++n >= CONSECUTIVE)); then
       echo "serving $got ($n/$CONSECUTIVE)"
@@ -43,8 +48,8 @@ while ((SECONDS < end)); do
   else
     n=0
   fi
-  echo "got '$got' ($n/$CONSECUTIVE)"
+  echo "got '$last' ($n/$CONSECUTIVE)"
   sleep "$INTERVAL"
 done
-echo "::error::$URL did not serve ${HEADER:+$HEADER }'$want' $CONSECUTIVE times in a row within ${TIMEOUT}s. Last: '$got'"
+echo "::error::$URL did not serve ${HEADER:+$HEADER }'$want' $CONSECUTIVE times in a row within ${TIMEOUT}s. Last: '$last'"
 exit 1

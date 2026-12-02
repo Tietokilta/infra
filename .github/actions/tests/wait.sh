@@ -48,6 +48,9 @@ check "health-only pass" 0 6 "serving healthy (3/3)" URL="$base/seq/500,new" HEA
 check "health-only fail" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" HEADER= TIMEOUT=3
 check "redirect with the header" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" TIMEOUT=3
 check "health-only redirect" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" HEADER= TIMEOUT=3
+# A non-2xx answer never matches, even when expected equals its log text
+check "redirect matching the log text" 1 5 "Last: 'HTTP 302'" URL="$base/redirect/new" EXPECTED="HTTP 302" CONSECUTIVE=2 TIMEOUT=3
+check "error matching the log text" 1 5 "Last: 'HTTP 500'" URL="$base/seq/500" EXPECTED="HTTP 500" CONSECUTIVE=2 TIMEOUT=3
 # Numeric inputs are used in Bash arithmetic, which would run this payload
 check "arithmetic payload rejected" 1 1 "TIMEOUT must be a positive whole number" \
   URL="$base/seq/new" TIMEOUT="BASH_VERSINFO[\$(touch $work/payload-ran)0]"
