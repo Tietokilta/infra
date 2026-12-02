@@ -25,11 +25,8 @@ inputs:
     description: URL to poll after the deploy, without following redirects. Empty skips the wait.
     default: ""
   header:
-    description: Response header that reports the running version; name compared case-insensitively, value trimmed.
-    default: ""
-  body-regex:
     description: >-
-      Extended regex with one capture group, matched against the whole response body; the group is the running version. Set header or body-regex, not both. With neither, the wait only counts 2xx responses.
+      Response header that reports the running version, by convention x-git-commit-sha. Empty makes the wait health-only: any non-error response counts.
     default: ""
   expected:
     description: Version the app must report. Defaults to the commit SHA of the run.
@@ -41,37 +38,19 @@ inputs:
     description: Seconds between requests.
     default: "10"
   timeout-seconds:
-    description: Seconds to wait before failing. Caps request time and pauses too.
+    description: Seconds to wait before failing.
     default: "600"
-outputs:
-  served:
-    description: >-
-      The last version the URL reported (in health-only mode, its last HTTP status). Empty when there was no wait.
-    value: ${{ steps.wait.outputs.served }}
 runs:
   using: composite
   steps:
-    # Fail on bad inputs before anything is deployed
+    # Fail on a bad target before logging in
     - name: Check inputs
       shell: bash
       env:
         TARGET: ${{ inputs.target }}
-        URL: ${{ inputs.url }}
-        HEADER: ${{ inputs.header }}
-        BODY_REGEX: ${{ inputs.body-regex }}
-        EXPECTED: ${{ inputs.expected || github.sha }}
-        CONSECUTIVE: ${{ inputs.consecutive }}
-        INTERVAL: ${{ inputs.interval-seconds }}
-        TIMEOUT: ${{ inputs.timeout-seconds }}
       run: |
         if [ "$TARGET" != webapp ] && [ "$TARGET" != functions ]; then
           echo "::error::target must be webapp or functions, got '$TARGET'"
-          exit 1
-        fi
-        if [ -n "$URL" ]; then
-          "$GITHUB_ACTION_PATH/wait.sh" --validate
-        elif [ -n "$HEADER$BODY_REGEX" ]; then
-          echo "::error::header and body-regex need url"
           exit 1
         fi
     - name: Log in to Azure
@@ -94,13 +73,11 @@ runs:
         image: ${{ inputs.image }}
     # Azure swaps the container a few minutes after the deploy call returns
     - name: Wait for the new version to serve traffic
-      id: wait
       if: inputs.url != ''
       shell: bash
       env:
         URL: ${{ inputs.url }}
         HEADER: ${{ inputs.header }}
-        BODY_REGEX: ${{ inputs.body-regex }}
         EXPECTED: ${{ inputs.expected || github.sha }}
         CONSECUTIVE: ${{ inputs.consecutive }}
         INTERVAL: ${{ inputs.interval-seconds }}

@@ -124,25 +124,26 @@ the new version. The calling job needs `id-token: write`, and keeps its own
 | `image` | required | Full image reference |
 | `target` | `webapp` | `webapp` or `functions` |
 | `url` | empty | URL to poll after the deploy; empty skips the wait |
-| `header` | empty | Response header that reports the version (name case-insensitive, value trimmed) |
-| `body-regex` | empty | Extended regex with one capture group, matched against the whole body |
+| `header` | empty | Response header that reports the version, by convention `x-git-commit-sha`; empty is health-only |
 | `expected` | `github.sha` | Version to wait for |
 | `consecutive` | `3` | Matches needed in a row; any miss resets the count |
 | `interval-seconds` | `10` | Seconds between requests |
-| `timeout-seconds` | `600` | Deadline; it also caps each request and pause |
+| `timeout-seconds` | `600` | Seconds before the wait fails |
 
-| Output | |
-| --- | --- |
-| `served` | Last version observed (health-only mode: last HTTP status) |
+**Convention:** an app reports its deployed commit in an `x-git-commit-sha`
+response header, and callers pass `header: x-git-commit-sha` (web already
+does). ilmomasiina keeps its `x-ilmomasiina-version` header and passes the tag
+as `expected`.
 
 **The wait** (`deploy-azure/wait.sh`) runs a new `curl` per request (no
 connection reuse or cookies, so App Service affinity cannot pin it), sends
-`Cache-Control: no-cache`, does not follow redirects, and counts only 2xx
-responses. On failure it reports the last observation with `::error::`.
+`Cache-Control: no-cache`, does not follow redirects, and fails a request on
+an HTTP error status or after 10 seconds. On failure it reports the last value
+with `::error::`.
 
-With a `url` but neither `header` nor `body-regex`, it is **health-only**: it
-counts any 2xx, so an old container still serving also passes. Use it as a
-stop-gap until the app reports its commit.
+Without `header`, it is **health-only**: any non-error response counts, so an
+old container still serving also passes. Use it as a stop-gap until the app
+reports its commit.
 
 ```yaml
 deploy:
