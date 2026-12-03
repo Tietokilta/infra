@@ -71,6 +71,7 @@ resource "azurerm_linux_web_app" "web" {
     PUBLIC_ILMOMASIINA_URL            = var.public_ilmo_url
     NEXT_PUBLIC_ILMOMASIINA_URL       = var.public_ilmo_url
     NEXT_PUBLIC_LASKUGENERAATTORI_URL = var.public_laskugeneraattori_url
+    PAKUVARAUS_URL                    = var.pakuvaraus_url
     WEBSITES_PORT                     = 3000
     PORT                              = 3000
     NEXT_REVALIDATION_KEY             = random_password.revalidation_key.result

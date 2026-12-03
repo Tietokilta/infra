@@ -302,6 +302,7 @@ module "web" {
   public_ilmo_url              = "https://${module.ilmo.fqdn}"
   public_laskugeneraattori_url = "https://${module.invoicing.fqdn}"
   public_legacy_url            = "https://${module.oldweb.fqdn}"
+  pakuvaraus_url               = "https://${module.pakuvaraus.fqdn}"
   digitransit_subscription_key = module.keyvault.secrets["digitransit-subscription-key"]
   mailgun_sender               = module.keyvault.secrets["mailgun-sender"]
   mailgun_receiver             = module.keyvault.secrets["mailgun-receiver"]
