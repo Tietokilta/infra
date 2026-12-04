@@ -18,7 +18,7 @@ terraform {
     }
     acme = {
       source  = "vancluever/acme"
-      version = "~>2.32"
+      version = "~> 3.0"
     }
     tls = {
       source  = "hashicorp/tls"
