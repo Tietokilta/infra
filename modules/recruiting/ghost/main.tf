@@ -12,7 +12,7 @@ resource "azurerm_linux_web_app" "tikjob_ghost" {
 
     application_stack {
       docker_registry_url = "https://docker.io"
-      docker_image_name   = "ghost:6.45.0-alpine"
+      docker_image_name   = "ghost:6.81.0-alpine"
     }
   }
 
