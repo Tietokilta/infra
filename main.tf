@@ -2,35 +2,35 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~>4.35"
+      version = "~> 4.35"
     }
     azuread = {
       source  = "hashicorp/azuread"
-      version = "~>3.0"
+      version = "~> 3.0"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "~>5.0"
+      version = "~> 5.0"
     }
     dns = {
       source  = "hashicorp/dns"
-      version = "~>3.4"
+      version = "~> 3.4"
     }
     acme = {
       source  = "vancluever/acme"
-      version = "~>2.32"
+      version = "~> 2.32"
     }
     tls = {
       source  = "hashicorp/tls"
-      version = "~>4.0"
+      version = "~> 4.0"
     }
     mailgun = {
       source  = "wgebis/mailgun"
-      version = "~>0.7"
+      version = "~> 0.10"
     }
     postgresql = {
       source  = "cyrilgdn/postgresql"
-      version = "~>1.13"
+      version = "~> 1.13"
     }
   }
   backend "azurerm" {
