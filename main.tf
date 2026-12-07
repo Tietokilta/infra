@@ -17,8 +17,11 @@ terraform {
       version = "~>3.4"
     }
     acme = {
-      source  = "vancluever/acme"
-      version = "~>3.0"
+      source = "vancluever/acme"
+      # 3.0.0 is the only release that migrates acme_certificate state written by 2.x
+      # (schema 5); later releases skip that step and replace every certificate.
+      # Raise it only after an apply with 3.0.0 has rewritten the state.
+      version = "3.0.0"
     }
     tls = {
       source  = "hashicorp/tls"
