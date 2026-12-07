@@ -6,15 +6,15 @@ terraform {
     }
     azuread = {
       source  = "hashicorp/azuread"
-      version = "~>3.0"
+      version = "~> 3.0"
     }
     cloudflare = {
       source  = "cloudflare/cloudflare"
-      version = "~>5.0"
+      version = "~> 5.0"
     }
     dns = {
       source  = "hashicorp/dns"
-      version = "~>3.4"
+      version = "~> 3.4"
     }
     acme = {
       source  = "vancluever/acme"
@@ -22,7 +22,7 @@ terraform {
     }
     tls = {
       source  = "hashicorp/tls"
-      version = "~>4.0"
+      version = "~> 4.0"
     }
     mailgun = {
       source  = "wgebis/mailgun"
@@ -30,7 +30,7 @@ terraform {
     }
     postgresql = {
       source  = "cyrilgdn/postgresql"
-      version = "~>1.13"
+      version = "~> 1.13"
     }
   }
   backend "azurerm" {
