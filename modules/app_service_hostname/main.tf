@@ -89,7 +89,7 @@ resource "acme_certificate" "app_acme_cert" {
   account_key_pem           = var.acme_account_key
   common_name               = local.fqdn
   subject_alternative_names = local.is_root_domain ? ["www.${local.fqdn}"] : []
-  key_type                  = "2048" # RSA
+  key_type                  = "RSA2048"
   certificate_p12_password  = random_password.app_cert_password.result
 
   dns_challenge {
