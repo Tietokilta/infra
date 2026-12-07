@@ -2,7 +2,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~>4.35"
+      version = "~>5.0"
     }
     azuread = {
       source  = "hashicorp/azuread"
@@ -18,7 +18,7 @@ terraform {
     }
     acme = {
       source  = "vancluever/acme"
-      version = "~>2.32"
+      version = "~>3.0"
     }
     tls = {
       source  = "hashicorp/tls"
@@ -26,7 +26,7 @@ terraform {
     }
     mailgun = {
       source  = "wgebis/mailgun"
-      version = "~>0.7"
+      version = "~>0.10"
     }
     postgresql = {
       source  = "cyrilgdn/postgresql"
