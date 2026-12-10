@@ -18,6 +18,20 @@ let
       chown "backup:backup" "''${dirs[@]}"
     '';
   };
+
+  stagingServices = lib.unique cfg.stagingServices;
+
+  # Order staging services sequentially via After= (without Requires=) so only
+  # one runs at a time to bound peak memory usage, while allowing later jobs
+  # to proceed if an earlier one fails.
+  sequentialStagingServices = lib.optionalAttrs (builtins.length stagingServices > 1) (
+    lib.listToAttrs (
+      lib.zipListsWith (prev: next: {
+        name = lib.removeSuffix ".service" next;
+        value.after = [ prev ];
+      }) (lib.init stagingServices) (lib.tail stagingServices)
+    )
+  );
 in
 {
   imports = [
@@ -47,8 +61,8 @@ in
     stagingServices = lib.mkOption {
       description = ''
         Systemd services that stage backups into the staging directory for
-        restic to backup to the SMB mount. These are ran before the restic
-        backup happens.
+        restic to backup to the SMB mount. These are run sequentially in list
+        order before the restic backup happens.
       '';
       type = with lib.types; listOf str;
       default = [ ];
@@ -88,15 +102,25 @@ in
   };
 
   config = lib.mkIf cfg.enable {
-    systemd.services.tik-backup-staging-dirs = {
-      description = "Create backup staging directories";
-      requiredBy = cfg.stagingServices;
-      before = cfg.stagingServices;
-      unitConfig.RequiresMountsFor = [ cfg.stagingDir ];
-      serviceConfig = {
-        Type = "oneshot";
-        ExecStart = lib.getExe stagingDirsScript;
-      };
-    };
+    assertions = map (service: {
+      assertion = lib.hasSuffix ".service" service;
+      message = "`services.tik-backup.stagingServices` entry `${service}` must end with `.service`";
+    }) cfg.stagingServices;
+
+    systemd.services = lib.mkMerge [
+      {
+        tik-backup-staging-dirs = {
+          description = "Create backup staging directories";
+          requiredBy = cfg.stagingServices;
+          before = cfg.stagingServices;
+          unitConfig.RequiresMountsFor = [ cfg.stagingDir ];
+          serviceConfig = {
+            Type = "oneshot";
+            ExecStart = lib.getExe stagingDirsScript;
+          };
+        };
+      }
+      sequentialStagingServices
+    ];
   };
 }
