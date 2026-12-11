@@ -1,0 +1,174 @@
+# deploy-azure's login and deploy are exercised by build-status.yaml on main
+name: Shared actions
+on:
+  pull_request:
+    paths:
+      - .github/actions/**
+      - .github/workflows/actions.yml
+  push:
+    branches:
+      - main
+    paths:
+      - .github/actions/**
+      - .github/workflows/actions.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+defaults:
+  run:
+    shell: bash
+jobs:
+  lint:
+    name: Lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: actionlint
+        run: |
+          bash <(curl -sSfL https://raw.githubusercontent.com/rhysd/actionlint/914e7df21a07ef503a81201c76d2b11c789d3fca/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color .github/workflows/actions.yml .github/workflows/build-status.yaml
+      - name: shellcheck
+        run: |
+          shellcheck .github/actions/*/*.sh .github/actions/tests/*.sh
+          # actionlint does not check composite actions' run steps
+          dir=$(mktemp -d)
+          for action in .github/actions/*/action.yml; do
+            name=$(basename "$(dirname "$action")")
+            count=$(yq '.runs.steps | length' "$action")
+            for i in $(seq 0 $((count - 1))); do
+              if [ "$(yq ".runs.steps[$i] | has(\"run\")" "$action")" = true ]; then
+                {
+                  echo '#!/usr/bin/env bash'
+                  yq ".runs.steps[$i].run" "$action" | sed 's/\$[{][{][^}]*[}][}]/x/g'
+                } >"$dir/$name-$i.sh"
+              fi
+            done
+          done
+          shellcheck "$dir"/*.sh
+  wait:
+    name: deploy-azure wait
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Run the wait script against a local server
+        run: .github/actions/tests/wait.sh
+  setup-nix:
+    name: setup-nix (${{ matrix.cache }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        cache: [store, gc-roots, off]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: nix
+        uses: ./.github/actions/setup-nix
+        with:
+          cache: ${{ matrix.cache }}
+          # Unique per run, so verify-saves can tell whether this run saved
+          cache-prefix: actions-test-nix-${{ matrix.cache }}-${{ github.run_id }}-${{ github.run_attempt }}
+          gc-max-store-size: ${{ matrix.cache == 'store' && '1G' || '' }}
+      - name: Build the fixture
+        env:
+          HIT: ${{ steps.nix.outputs.cache-hit-primary }}
+        run: |
+          if [ "$HIT" = true ]; then
+            echo "::error::A per-run key cannot hit"
+            exit 1
+          fi
+          nix build ./.github/actions/tests/fixtures/nix#deps --out-link deps -L
+          nix build ./.github/actions/tests/fixtures/nix --no-link -L
+          grep -qx deps deps
+  setup-pnpm:
+    name: setup-pnpm (package.json)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # Renamed so yamlfmt keeps the lockfile's leading "---"
+      - name: Put the fixture lockfile in place
+        run: cp .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml.fixture .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml
+      - id: pnpm
+        uses: ./.github/actions/setup-pnpm
+        with:
+          working-directory: .github/actions/tests/fixtures/pnpm
+      - name: Check Node.js, pnpm and the installed dependency
+        working-directory: .github/actions/tests/fixtures/pnpm
+        env:
+          STORE_PATH: ${{ steps.pnpm.outputs.store-path }}
+        run: |
+          [[ "$(node --version)" == v26.* ]]
+          [ "$(pnpm --version)" = 12.25.1 ]
+          node -e 'require("is-number")'
+          [ -d "$STORE_PATH" ]
+  setup-pnpm-nvmrc:
+    name: setup-pnpm (.nvmrc, no install)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Put the fixture lockfile in place
+        run: cp .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml.fixture .github/actions/tests/fixtures/pnpm/pnpm-lock.yaml
+      - uses: ./.github/actions/setup-pnpm
+        with:
+          working-directory: .github/actions/tests/fixtures/pnpm
+          node-version-file: .nvmrc
+          install: false
+      - name: Check Node.js and that nothing was installed
+        working-directory: .github/actions/tests/fixtures/pnpm
+        run: |
+          [[ "$(node --version)" == v24.* ]]
+          [ ! -e node_modules ]
+  cache:
+    name: cache
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: cache
+        uses: ./.github/actions/cache
+        with:
+          path: ~/actions-test-cache
+          key: actions-test-cache-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: actions-test-cache-
+      - name: Write the cached directory
+        env:
+          HIT: ${{ steps.cache.outputs.cache-hit }}
+          KEY: ${{ steps.cache.outputs.primary-key }}
+        run: |
+          [ "$HIT" != true ]
+          [ "$KEY" = "actions-test-cache-${{ github.run_id }}-${{ github.run_attempt }}" ]
+          mkdir -p ~/actions-test-cache
+          date >~/actions-test-cache/written
+  # The saves run in post steps of nested actions; check they happen only on main pushes
+  verify-saves:
+    name: Verify cache saves
+    needs: [setup-nix, cache]
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      SHOULD_SAVE: ${{ github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch) }}
+      SUFFIX: ${{ github.run_id }}-${{ github.run_attempt }}
+    steps:
+      - name: Check saved caches
+        run: |
+          failed=0
+          for prefix in "actions-test-nix-store-$SUFFIX-" "actions-test-nix-gc-roots-$SUFFIX-" "actions-test-nix-off-$SUFFIX-" "actions-test-cache-$SUFFIX"; do
+            count=$(gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$prefix" --jq .total_count)
+            want=0
+            if [ "$SHOULD_SAVE" = true ] && [[ "$prefix" != actions-test-nix-off-* ]]; then want=1; fi
+            echo "$prefix: $count saved, expected $want"
+            if [ "$count" -ne "$want" ]; then failed=1; fi
+          done
+          if [ "$failed" -ne 0 ]; then
+            echo "::error::Caches were not saved as the save rule requires"
+            exit 1
+          fi
+      - name: Delete the test caches
+        if: always() && env.SHOULD_SAVE == 'true'
+        run: |
+          for prefix in "actions-test-nix-store-$SUFFIX-" "actions-test-nix-gc-roots-$SUFFIX-" "actions-test-cache-$SUFFIX"; do
+            gh api "repos/$GITHUB_REPOSITORY/actions/caches?key=$prefix" --jq '.actions_caches[].id' |
+              xargs -r -I{} gh api -X DELETE "repos/$GITHUB_REPOSITORY/actions/caches/{}"
+          done

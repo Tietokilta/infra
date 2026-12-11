@@ -1,0 +1,59 @@
+name: Set up pnpm
+description: >-
+  Install pnpm (version from `packageManager`) and Node.js (version from a file), restore the pnpm store and run `pnpm install --frozen-lockfile`. The store is saved only on pushes to the default branch.
+inputs:
+  working-directory:
+    description: Directory of the package, relative to the repository root.
+    default: .
+  node-version-file:
+    description: >-
+      File with the Node.js version, relative to working-directory: `package.json` (`devEngines.runtime`, then `engines.node`) or `.nvmrc`.
+    default: package.json
+  install:
+    description: Run `pnpm install --frozen-lockfile`.
+    default: "true"
+  save:
+    description: Set to `false` in jobs that should only restore, such as all but one matrix job.
+    default: "true"
+outputs:
+  store-path:
+    description: Path of the pnpm store.
+    value: ${{ steps.store.outputs.path }}
+  cache-hit:
+    description: "`true` when the store was restored from the exact lockfile hash."
+    value: ${{ steps.cache.outputs.cache-hit }}
+runs:
+  using: composite
+  steps:
+    - name: Install pnpm
+      uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      with:
+        package_json_file: ${{ inputs.working-directory }}/package.json
+    - name: Install Node.js
+      uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      with:
+        node-version-file: ${{ inputs.working-directory }}/${{ inputs.node-version-file }}
+        package-manager-cache: false
+    - name: Get pnpm store path
+      id: store
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: echo "path=$(pnpm store path --silent)" >> "$GITHUB_OUTPUT"
+    - name: Restore pnpm store
+      id: cache
+      uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: pnpm-store-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles(format('{0}/pnpm-lock.yaml', inputs.working-directory)) }}
+        restore-keys: pnpm-store-${{ runner.os }}-${{ runner.arch }}-
+    - name: Install dependencies
+      if: inputs.install == 'true'
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      run: pnpm install --frozen-lockfile
+    - name: Save pnpm store
+      if: inputs.install == 'true' && inputs.save == 'true' && steps.cache.outputs.cache-hit != 'true' && github.event_name == 'push' && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+      uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+      with:
+        path: ${{ steps.store.outputs.path }}
+        key: ${{ steps.cache.outputs.cache-primary-key }}
