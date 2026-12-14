@@ -9,6 +9,8 @@ on:
     paths:
       - status/**
       - .github/workflows/build-status.yaml
+      # Canary: changes to the shared actions deploy the status app with them
+      - .github/actions/**
   workflow_dispatch:
 permissions:
   contents: read
@@ -58,16 +60,19 @@ jobs:
     name: Deploy to Azure
     runs-on: ubuntu-latest
     permissions:
+      contents: read
       # Azure login uses OIDC
       id-token: write
     steps:
-      - name: Login via Azure CLI
-        uses: azure/login@a641126d1b8aa4d1fa005f4f92df94a3a4c4c906 # v3.1.0
+      - name: Checkout repo
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+      - name: Deploy to Azure
+        uses: ./.github/actions/deploy-azure
         with:
-          client-id: ${{secrets.AZURE_CLIENT_ID}}
-          subscription-id: ${{secrets.AZURE_SUBSCRIPTION_ID}}
-          tenant-id: ${{secrets.AZURE_TENANT_ID}}
-      - uses: azure/webapps-deploy@02a81bead70021f5284939794bcec79c271ab383 # v3.0.8
-        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
           app-name: tik-status-prod # TODO: if we ever setup more envs than prod, make this variable customizable
-          images: ghcr.io/tietokilta/tik-status:sha-${{ github.sha }}
+          image: ghcr.io/tietokilta/tik-status:sha-${{ github.sha }}
+          # Health-only: Gatus reports no version
+          url: https://status.tietokilta.fi/health

@@ -1,0 +1,15 @@
+{
+  "name": "actions-test",
+  "private": true,
+  "packageManager": "pnpm@12.25.1",
+  "devEngines": {
+    "runtime": {
+      "name": "node",
+      "version": "^26",
+      "onFail": "error"
+    }
+  },
+  "dependencies": {
+    "is-number": "7.0.0"
+  }
+}
