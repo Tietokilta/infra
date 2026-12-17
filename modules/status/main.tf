@@ -19,7 +19,7 @@ resource "azurerm_linux_web_app" "status_app" {
   location            = var.location
   resource_group_name = var.app_service_plan_resource_group_name
   service_plan_id     = var.app_service_plan_id
-
+  https_only = true
   site_config {
     ftps_state = "Disabled"
     always_on  = false
