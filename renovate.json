@@ -31,7 +31,7 @@
   "lockFileMaintenance": {
     "enabled": true,
     "automerge": true,
-    "schedule": ["before 4am on monday"]
+    "schedule": ["* 0-6 * * 1"]
   },
   "packageRules": [
     {
@@ -60,7 +60,7 @@
       "matchDatasources": ["docker"],
       "matchUpdateTypes": ["minor", "patch"],
       "automerge": true,
-      "schedule": ["before 4am on monday"]
+      "schedule": ["* 0-6 * * 1"]
     },
     {
       "description": "Provider updates get their own PR below instead of riding along in the flake.lock maintenance PR",
@@ -74,7 +74,7 @@
       "matchUpdateTypes": ["minor", "patch"],
       "groupName": "terraform providers",
       "automerge": true,
-      "schedule": ["before 4am on monday"]
+      "schedule": ["* 0-6 * * 1"]
     },
     {
       "description": "hetzner/ is applied by hand and CI never plans it, so its updates need a human",
